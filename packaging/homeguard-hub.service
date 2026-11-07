@@ -1,0 +1,17 @@
+[Unit]
+Description=HomeGuard Hub (traffic capture and reporting)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/homeguard/hub.env
+ExecStart=/usr/bin/python3 /opt/homeguard-hub/capture.py
+WorkingDirectory=/opt/homeguard-hub
+Restart=on-failure
+RestartSec=5
+# Raw-socket capture needs these capabilities, not full root:
+AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN
+
+[Install]
+WantedBy=multi-user.target

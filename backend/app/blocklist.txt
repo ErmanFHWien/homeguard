@@ -1,0 +1,5 @@
+# HomeGuard demo blocklist -- known-bad domains (one per line).
+# In production, replace/extend this from a public feed, refreshed daily.
+malware-c2.example
+botnet-tracker.example
+tuya-telemetry.suspicious.example

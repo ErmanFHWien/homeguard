@@ -1,0 +1,16 @@
+# Backend + dashboard. The hub runs on the host (it needs raw sockets and the
+# Wi-Fi interface), so it is started separately -- see README.
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      HOMEGUARD_API_KEY: demo-hub-key
+      HOMEGUARD_LEARN_SECONDS: "86400"   # 24 h; set to 4 for a quick demo
+    volumes:
+      - homeguard-data:/data
+    restart: unless-stopped
+
+volumes:
+  homeguard-data:

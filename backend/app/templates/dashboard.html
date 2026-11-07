@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HomeGuard</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>HomeGuard</h1>
+    <span id="status" class="status">verbinde…</span>
+  </header>
+
+  <main>
+    <section>
+      <h2>Alarme</h2>
+      <div id="alerts" class="cards"><p class="empty">Keine offenen Alarme.</p></div>
+    </section>
+
+    <section>
+      <h2>Geräte</h2>
+      <table id="devices">
+        <thead>
+          <tr><th>Gerät</th><th>Status</th><th>Ziele</th><th>Zuletzt gesehen</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

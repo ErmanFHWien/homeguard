@@ -1,0 +1,76 @@
+// HomeGuard dashboard: loads devices + alerts, then listens for live alerts.
+const $ = (sel) => document.querySelector(sel);
+
+async function loadDevices() {
+  const rows = await (await fetch("/api/devices")).json();
+  const tbody = $("#devices tbody");
+  tbody.innerHTML = "";
+  for (const d of rows) {
+    const tr = document.createElement("tr");
+    const seen = new Date(d.last_seen * 1000).toLocaleTimeString("de-AT");
+    tr.innerHTML = `<td>${esc(d.name)}</td>
+      <td><span class="pill ${d.status}">${d.status}</span></td>
+      <td>${d.connections}</td>
+      <td>${seen}</td>`;
+    tbody.appendChild(tr);
+  }
+}
+
+async function loadAlerts() {
+  const rows = await (await fetch("/api/alerts")).json();
+  const box = $("#alerts");
+  if (!rows.length) { box.innerHTML = '<p class="empty">Keine offenen Alarme.</p>'; return; }
+  box.innerHTML = "";
+  rows.forEach(renderAlert);
+}
+
+function renderAlert(a) {
+  const box = $("#alerts");
+  if (box.querySelector(".empty")) box.innerHTML = "";
+  const el = document.createElement("div");
+  el.className = `alert ${a.severity}`;
+  el.innerHTML = `
+    <div class="msg"><span class="sev">${a.severity}</span><br>
+      <strong>${esc(a.device_name)}</strong> → ${esc(a.dest)}<br>
+      <span>${esc(a.reason)}</span></div>
+    <div>
+      <button class="block" data-dev="${a.device_id}" data-dest="${esc(a.dest)}">Blockieren</button>
+      <button class="allow" data-dev="${a.device_id}" data-dest="${esc(a.dest)}">Erlauben</button>
+    </div>`;
+  el.querySelector(".block").onclick = () => rule(a.device_id, a.dest, "block", el);
+  el.querySelector(".allow").onclick = () => rule(a.device_id, a.dest, "allow", el);
+  box.prepend(el);
+}
+
+async function rule(device_id, dest, action, el) {
+  await fetch("/api/rules", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ device_id, dest, action }),
+  });
+  el.remove();
+  loadDevices();
+  if (!$("#alerts").children.length)
+    $("#alerts").innerHTML = '<p class="empty">Keine offenen Alarme.</p>';
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function connect() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/ws/alerts`);
+  ws.onopen = () => { $("#status").textContent = "live"; };
+  ws.onclose = () => { $("#status").textContent = "getrennt – erneut…"; setTimeout(connect, 2000); };
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === "alert") { renderAlert(msg.alert); loadDevices(); }
+  };
+}
+
+loadDevices();
+loadAlerts();
+connect();
+setInterval(loadDevices, 10000);
