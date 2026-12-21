@@ -73,3 +73,11 @@ main.login button { width: 100%; padding: 10px; }
   font-size: 12px; padding: 1px 8px; border-radius: 999px;
   background: #eef1ee; color: var(--muted);
 }
+
+/* --- world map --- */
+#map { width: 100%; background: #f1f4f1; border: 1px solid var(--border);
+  border-radius: 10px; overflow: hidden; }
+#map svg { width: 100%; height: auto; display: block; }
+#map path { fill: #dfe5e1; stroke: #c9d1cc; stroke-width: 0.4; transition: fill .2s; }
+#map path.active { stroke: var(--accent); stroke-width: 0.6; }
+.map-tip { color: var(--muted); font-size: 14px; min-height: 18px; margin-top: 8px; }

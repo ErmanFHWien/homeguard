@@ -210,6 +210,16 @@ def get_connections(device_id: int, _: None = Depends(require_login)):
     )]
 
 
+@app.get("/api/geo")
+def get_geo(_: None = Depends(require_login)):
+    """Connection counts per destination country, for the world map."""
+    rows = db.query(
+        "SELECT country, COUNT(*) AS n, SUM(bytes) AS bytes FROM connections "
+        "WHERE country IS NOT NULL GROUP BY country ORDER BY n DESC", ()
+    )
+    return [dict(r) for r in rows]
+
+
 @app.get("/api/explain")
 def api_explain(dest: str, _: None = Depends(require_login)):
     """Plain-language note about a destination (offline, keyless)."""

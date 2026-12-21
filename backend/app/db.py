@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS connections (
     port       INTEGER,
     bytes      INTEGER NOT NULL DEFAULT 0,
     count      INTEGER NOT NULL DEFAULT 0,
+    country    TEXT,                     -- ISO code of the destination, if known
     first_seen REAL NOT NULL,
     last_seen  REAL NOT NULL,
     UNIQUE(device_id, dest)
@@ -70,7 +71,16 @@ def connect() -> sqlite3.Connection:
         _conn.row_factory = sqlite3.Row
         _conn.executescript(SCHEMA)
         _conn.commit()
+        _migrate(_conn)
     return _conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns that may be missing on a database created by an older version."""
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(connections)").fetchall()]
+    if "country" not in cols:
+        conn.execute("ALTER TABLE connections ADD COLUMN country TEXT")
+        conn.commit()
 
 
 def query(sql: str, args: tuple = ()) -> list[sqlite3.Row]:

@@ -83,6 +83,35 @@ function esc(s) {
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
 
+// --- world map: colours each country by how many connections went there ---
+let mapCounts = {};
+
+async function loadMap() {
+  const host = $("#map");
+  if (!host) return;
+  if (!host.dataset.loaded) {
+    const svg = await (await fetch("/static/world.svg")).text();
+    host.innerHTML = svg;
+    host.dataset.loaded = "1";
+    host.querySelectorAll("path").forEach((p) => {
+      p.addEventListener("mouseenter", () => {
+        const name = p.getAttribute("data-name");
+        const n = mapCounts[p.getAttribute("data-c")] || 0;
+        $("#map-tip").textContent = n ? `${name}: ${n} Verbindungen` : name;
+      });
+    });
+  }
+  const rows = await (await api("/api/geo")).json();
+  mapCounts = {};
+  let max = 1;
+  rows.forEach((r) => { mapCounts[r.country] = r.n; if (r.n > max) max = r.n; });
+  host.querySelectorAll("path").forEach((p) => {
+    const n = mapCounts[p.getAttribute("data-c")] || 0;
+    p.style.fill = n ? `rgba(31,122,107,${(0.2 + 0.75 * (n / max)).toFixed(2)})` : "";
+    p.classList.toggle("active", n > 0);
+  });
+}
+
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws/alerts`);
@@ -96,5 +125,7 @@ function connect() {
 
 loadDevices();
 loadAlerts();
+loadMap();
 connect();
 setInterval(loadDevices, 10000);
+setInterval(loadMap, 15000);

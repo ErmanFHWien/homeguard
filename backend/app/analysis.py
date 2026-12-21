@@ -129,6 +129,7 @@ def process_event(ev: dict) -> dict | None:
     dest = ev.get("dest_domain") or ev.get("dest_ip") or "unbekannt"
     port = ev.get("dest_port")
     nbytes = int(ev.get("bytes_out") or 0)
+    country = _country(ev.get("dest_ip"))  # ISO code for the world map, if resolvable
 
     # Upsert the connection record (dedupe: one row per device+dest).
     existing = db.query(
@@ -137,15 +138,15 @@ def process_event(ev: dict) -> dict | None:
     )
     if existing:
         db.execute(
-            "UPDATE connections SET bytes = bytes + ?, count = count + 1, last_seen = ? "
-            "WHERE id = ?",
-            (nbytes, now, existing[0]["id"]),
+            "UPDATE connections SET bytes = bytes + ?, count = count + 1, last_seen = ?, "
+            "country = COALESCE(country, ?) WHERE id = ?",
+            (nbytes, now, country, existing[0]["id"]),
         )
     else:
         db.execute(
-            "INSERT INTO connections (device_id, dest, port, bytes, count, first_seen, last_seen) "
-            "VALUES (?,?,?,?,1,?,?)",
-            (device["id"], dest, port, nbytes, now, now),
+            "INSERT INTO connections (device_id, dest, port, bytes, count, country, first_seen, last_seen) "
+            "VALUES (?,?,?,?,1,?,?,?)",
+            (device["id"], dest, port, nbytes, country, now, now),
         )
 
     known = bool(db.query(
