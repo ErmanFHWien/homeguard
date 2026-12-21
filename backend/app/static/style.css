@@ -62,3 +62,14 @@ main.login input[type="password"] {
 }
 main.login button { width: 100%; padding: 10px; }
 .error { color: var(--high); font-size: 14px; min-height: 18px; margin-top: 10px; }
+
+/* --- "Was ist das?" explainer --- */
+.explain {
+  margin-top: 6px; font-size: 13px; padding: 3px 10px;
+  border-color: var(--border); color: var(--muted);
+}
+.explain-out { font-size: 14px; color: var(--muted); }
+.explain-out .tag {
+  font-size: 12px; padding: 1px 8px; border-radius: 999px;
+  background: #eef1ee; color: var(--muted);
+}

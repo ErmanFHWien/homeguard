@@ -39,13 +39,16 @@ function renderAlert(a) {
   el.innerHTML = `
     <div class="msg"><span class="sev">${a.severity}</span><br>
       <strong>${esc(a.device_name)}</strong> → ${esc(a.dest)}<br>
-      <span>${esc(a.reason)}</span></div>
+      <span>${esc(a.reason)}</span>
+      <br><button class="explain" type="button">Was ist das?</button><span class="explain-out"></span></div>
     <div>
       <button class="block" data-dev="${a.device_id}" data-dest="${esc(a.dest)}">Blockieren</button>
       <button class="allow" data-dev="${a.device_id}" data-dest="${esc(a.dest)}">Erlauben</button>
     </div>`;
   el.querySelector(".block").onclick = () => rule(a.device_id, a.dest, "block", el);
   el.querySelector(".allow").onclick = () => rule(a.device_id, a.dest, "allow", el);
+  el.querySelector(".explain").onclick = (e) =>
+    explainDest(a.dest, el.querySelector(".explain-out"), e.target);
   box.prepend(el);
 }
 
@@ -59,6 +62,20 @@ async function rule(device_id, dest, action, el) {
   loadDevices();
   if (!$("#alerts").children.length)
     $("#alerts").innerHTML = '<p class="empty">Keine offenen Alarme.</p>';
+}
+
+// Fetch and show a plain-language note about a destination.
+async function explainDest(dest, out, btn) {
+  btn.disabled = true;
+  try {
+    const info = await (await api("/api/explain?dest=" + encodeURIComponent(dest))).json();
+    const country = info.country ? ` · ${esc(info.country)}` : "";
+    out.innerHTML = ` — <strong>${esc(info.name)}</strong> ` +
+      `<span class="tag">${esc(info.category)}${country}</span><br><span>${esc(info.text)}</span>`;
+  } catch (e) {
+    out.textContent = " — Info nicht verfügbar";
+    btn.disabled = false;
+  }
 }
 
 function esc(s) {

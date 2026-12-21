@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from . import analysis, auth, db, notify
+from . import analysis, auth, db, explain, notify
 
 HERE = os.path.dirname(__file__)
 app = FastAPI(title="HomeGuard")
@@ -91,6 +91,7 @@ def startup():
         print("[warn] HOMEGUARD_API_KEY not set -- using the insecure default "
               "'demo-hub-key'. Set a strong key before any real deployment.", flush=True)
     analysis.load_blocklist()
+    explain.load_trackers()
 
 
 def check_key(api_key: str | None):
@@ -207,6 +208,12 @@ def get_connections(device_id: int, _: None = Depends(require_login)):
         "SELECT dest, port, bytes, count, last_seen FROM connections "
         "WHERE device_id = ? ORDER BY last_seen DESC", (device_id,)
     )]
+
+
+@app.get("/api/explain")
+def api_explain(dest: str, _: None = Depends(require_login)):
+    """Plain-language note about a destination (offline, keyless)."""
+    return explain.explain(dest)
 
 
 @app.get("/api/alerts")

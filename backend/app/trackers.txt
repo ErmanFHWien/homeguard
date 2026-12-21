@@ -1,0 +1,22 @@
+# Common tracker / ad domains (demo set). Replace or extend with a public list
+# such as StevenBlack/hosts or Disconnect's tracker list (one domain per line).
+doubleclick.net
+googlesyndication.com
+google-analytics.com
+googleadservices.com
+adservice.google.com
+amazon-adsystem.com
+scorecardresearch.com
+imrworldwide.com
+adnxs.com
+criteo.com
+taboola.com
+outbrain.com
+rubiconproject.com
+pubmatic.com
+mixpanel.com
+amplitude.com
+branch.io
+segment.io
+conviva.com
+samsungads.com
