@@ -148,3 +148,5 @@ main.login button { width: 100%; padding: 10px; }
 .dc-conn:last-child { border-bottom: none; }
 .dc-dest { word-break: break-all; }
 .dc-b { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dc-type { display: inline-block; margin: 3px 0 2px; font-size: 12px; color: var(--accent);
+  background: #eaf3f1; border-radius: 6px; padding: 1px 7px; }

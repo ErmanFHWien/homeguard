@@ -48,11 +48,22 @@ async function loadDevices() {
   grid.innerHTML = rows.length ? "" : '<p class="empty">Noch keine Geräte.</p>';
   for (const d of rows) {
     const seen = new Date(d.last_seen * 1000).toLocaleTimeString("de-AT");
+    const k = d.kind || { icon: "❓", label: "Unbekanntes Gerät", vendor: null, type: "unknown" };
+    // if the device hasn't been renamed, its name is just the MAC -> lead with the type
+    const named = d.name && d.name !== d.mac;
+    const title = named ? d.name : k.label;
+    // named device: show "Vendor · Type". Unnamed: title is already the type, so
+    // the chip only adds the vendor (if any).
+    const chipText = named
+      ? (k.vendor ? esc(k.vendor) + " · " : "") + esc(k.label)
+      : (k.vendor ? esc(k.vendor) : "");
+    const typeChip = chipText ? `<span class="dc-type">${chipText}</span>` : "";
     const card = document.createElement("div");
     card.className = "device-card";
     card.innerHTML = `
       <div class="dc-head">
-        <div class="dc-id"><div class="dc-name">${esc(d.name)}</div>
+        <div class="dc-id"><div class="dc-name">${k.icon} ${esc(title)}</div>
+          ${typeChip}
           <div class="dc-mac">${esc(d.mac || "")}</div></div>
         <span class="pill ${d.status}">${d.status}</span>
       </div>

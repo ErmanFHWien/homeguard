@@ -31,12 +31,16 @@ def send(events):
 
 CAMERA = "aa:bb:cc:00:00:01"
 TV = "aa:bb:cc:00:00:02"
+VACUUM = "aa:bb:cc:00:00:03"
+SPEAKER = "aa:bb:cc:00:00:04"
 
 print("1) Lernphase: normales Verhalten senden…")
 for _ in range(3):
     print("  ", send([
         {"mac": CAMERA, "dest_domain": "cloud.tuya.com", "dest_port": 443, "bytes_out": 1200},
         {"mac": TV, "dest_domain": "api.netflix.com", "dest_port": 443, "bytes_out": 5000},
+        {"mac": VACUUM, "dest_domain": "prod.iot.irobot.com", "dest_port": 443, "bytes_out": 800},
+        {"mac": SPEAKER, "dest_domain": "avs-alexa-7-na.amazon.com", "dest_port": 443, "bytes_out": 2000},
     ]))
     time.sleep(1)
 

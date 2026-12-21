@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from . import analysis, auth, db, explain, notify
+from . import analysis, auth, db, explain, identify, notify
 
 HERE = os.path.dirname(__file__)
 app = FastAPI(title="HomeGuard")
@@ -192,12 +192,17 @@ def get_devices(_: None = Depends(require_login)):
     out = []
     for r in rows:
         d = dict(r)
+        conns = db.query(
+            "SELECT dest FROM connections WHERE device_id = ? ORDER BY count DESC LIMIT 60",
+            (r["id"],),
+        )
         d["connections"] = db.query(
             "SELECT COUNT(*) AS n FROM connections WHERE device_id = ?", (r["id"],)
         )[0]["n"]
         d["status"] = (
             "blockiert" if d["blocked"] else "lernt" if d["learning"] else "aktiv"
         )
+        d["kind"] = identify.identify(d["mac"], [c["dest"] for c in conns])
         out.append(d)
     return out
 
