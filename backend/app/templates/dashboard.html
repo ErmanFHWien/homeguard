@@ -17,7 +17,10 @@
   <main>
     <section>
       <h2>Weltkarte – wohin die Geräte senden</h2>
-      <div id="map"></div>
+      <div class="map-wrap">
+        <div id="map" data-home="{{ home_country }}"></div>
+        <ul id="map-list" class="map-list"></ul>
+      </div>
       <p id="map-tip" class="map-tip">Fahre über ein Land für Details.</p>
     </section>
 

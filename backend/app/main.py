@@ -279,7 +279,10 @@ def get_commands(source_id: str, x_api_key: str | None = Header(default=None)):
 def dashboard(request: Request):
     if not auth.valid_token(request.cookies.get(auth.COOKIE)):
         return RedirectResponse("/login", status_code=303)
-    return templates.TemplateResponse(request, "dashboard.html")
+    return templates.TemplateResponse(
+        request, "dashboard.html",
+        {"home_country": os.environ.get("HOMEGUARD_HOME_COUNTRY", "AT")},
+    )
 
 
 @app.websocket("/ws/alerts")
