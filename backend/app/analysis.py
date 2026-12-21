@@ -31,22 +31,76 @@ def _matches_blocklist(dest: str) -> bool:
     return any(dest == b or dest.endswith("." + b) for b in _blocklist)
 
 
-# --- individual rules --------------------------------------------------------
+# --- configuration for the extra rules ---------------------------------------
 
-def rule_blocklist(dest: str, device, is_new: bool) -> tuple[str, str] | None:
+# Upload size (bytes) above which a single connection counts as a volume spike.
+VOLUME_BYTES = int(os.environ.get("HOMEGUARD_VOLUME_BYTES", str(50_000_000)))  # 50 MB
+
+_geo = None
+_seen_countries: dict[int, set[str]] = {}  # device_id -> country codes seen so far
+
+
+def _country(ip: str | None) -> str | None:
+    """ISO country code for an IP (e.g. 'US', 'CN'), or None. A safe no-op when the
+    GeoIP library or its data is unavailable, so a rule never breaks the pipeline."""
+    global _geo
+    if not ip:
+        return None
+    if _geo is None:
+        try:
+            from geoip2fast import GeoIP2Fast
+            _geo = GeoIP2Fast()
+        except Exception as e:  # library missing or data not loadable
+            print(f"[geoip] disabled: {e}", flush=True)
+            _geo = False
+    if not _geo:
+        return None
+    try:
+        code = _geo.lookup(ip).country_code
+        return code if code and code not in ("--", "") else None
+    except Exception:
+        return None
+
+
+# --- individual rules --------------------------------------------------------
+# Each rule has the shape (event, destination, device, is_new) -> (severity, reason) | None.
+
+def rule_blocklist(ev, dest, device, is_new):
     if _matches_blocklist(dest):
         return ("hoch", f"{dest} steht auf der Blockliste bekannter Schad-Server")
     return None
 
 
-def rule_new_destination(dest: str, device, is_new: bool) -> tuple[str, str] | None:
+def rule_geoip(ev, dest, device, is_new):
+    """Alert when a device reaches a country it has not contacted before (SRS FR-16)."""
+    country = _country(ev.get("dest_ip"))
+    if not country:
+        return None
+    seen = _seen_countries.setdefault(device["id"], set())
+    first_ever = not seen
+    is_new_country = country not in seen
+    seen.add(country)
+    if first_ever or not is_new_country:
+        return None  # first country establishes "normal"; a known country is fine
+    return ("mittel", f"{dest} liegt in einem neuen Land ({country})")
+
+
+def rule_volume(ev, dest, device, is_new):
+    """Alert on an unusually large upload to a destination (SRS FR-17)."""
+    nbytes = int(ev.get("bytes_out") or 0)
+    if nbytes >= VOLUME_BYTES:
+        return ("mittel", f"{dest} erhielt ungewoehnlich viele Daten ({nbytes / 1_000_000:.0f} MB)")
+    return None
+
+
+def rule_new_destination(ev, dest, device, is_new):
     if is_new and not device["learning"]:
         return ("niedrig", f"{dest} ist ein neues, bisher ungesehenes Ziel")
     return None
 
 
 # Order matters: the first rule that fires wins (highest severity first).
-RULES = [rule_blocklist, rule_new_destination]
+RULES = [rule_blocklist, rule_geoip, rule_volume, rule_new_destination]
 
 
 def device_for(mac: str) -> dict:
@@ -75,6 +129,7 @@ def process_event(ev: dict) -> dict | None:
     dest = ev.get("dest_domain") or ev.get("dest_ip") or "unbekannt"
     port = ev.get("dest_port")
     nbytes = int(ev.get("bytes_out") or 0)
+    country = _country(ev.get("dest_ip"))  # ISO code for the world map, if resolvable
 
     # Upsert the connection record (dedupe: one row per device+dest).
     existing = db.query(
@@ -83,15 +138,15 @@ def process_event(ev: dict) -> dict | None:
     )
     if existing:
         db.execute(
-            "UPDATE connections SET bytes = bytes + ?, count = count + 1, last_seen = ? "
-            "WHERE id = ?",
-            (nbytes, now, existing[0]["id"]),
+            "UPDATE connections SET bytes = bytes + ?, count = count + 1, last_seen = ?, "
+            "country = COALESCE(country, ?) WHERE id = ?",
+            (nbytes, now, country, existing[0]["id"]),
         )
     else:
         db.execute(
-            "INSERT INTO connections (device_id, dest, port, bytes, count, first_seen, last_seen) "
-            "VALUES (?,?,?,?,1,?,?)",
-            (device["id"], dest, port, nbytes, now, now),
+            "INSERT INTO connections (device_id, dest, port, bytes, count, country, first_seen, last_seen) "
+            "VALUES (?,?,?,?,1,?,?,?)",
+            (device["id"], dest, port, nbytes, country, now, now),
         )
 
     known = bool(db.query(
@@ -114,7 +169,7 @@ def process_event(ev: dict) -> dict | None:
     # New destination after learning -> run the rules.
     severity, reason = "niedrig", f"{dest} ist ein neues Ziel"
     for rule in RULES:
-        result = rule(dest, device, is_new=True)
+        result = rule(ev, dest, device, is_new=True)
         if result:
             severity, reason = result
             break

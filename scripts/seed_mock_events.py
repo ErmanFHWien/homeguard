@@ -50,4 +50,14 @@ print("  neu: ", send([
 print("  blockliste: ", send([
     {"mac": CAMERA, "dest_domain": "malware-c2.example", "dest_port": 443, "bytes_out": 400},
 ]))
+print("  volumen: ", send([
+    {"mac": CAMERA, "dest_domain": "backup.example", "dest_port": 443, "bytes_out": 60_000_000},
+]))
+# Real IPs in two countries -> the second country triggers a new-country alert.
+print("  land US: ", send([
+    {"mac": CAMERA, "dest_ip": "8.8.8.8", "dest_port": 443, "bytes_out": 500},
+]))
+print("  land CN: ", send([
+    {"mac": CAMERA, "dest_ip": "114.114.114.114", "dest_port": 443, "bytes_out": 500},
+]))
 print("\nFertig. Dashboard öffnen:", SERVER)
