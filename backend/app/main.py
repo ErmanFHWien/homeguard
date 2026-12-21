@@ -220,6 +220,17 @@ def get_geo(_: None = Depends(require_login)):
     return [dict(r) for r in rows]
 
 
+@app.get("/api/geo/{country}")
+def get_geo_country(country: str, _: None = Depends(require_login)):
+    """The individual destinations behind one country, for the map detail panel."""
+    rows = db.query(
+        "SELECT dest, SUM(bytes) AS bytes, SUM(count) AS count FROM connections "
+        "WHERE country = ? GROUP BY dest ORDER BY count DESC, bytes DESC LIMIT 100",
+        (country,),
+    )
+    return [dict(r) for r in rows]
+
+
 @app.get("/api/explain")
 def api_explain(dest: str, _: None = Depends(require_login)):
     """Plain-language note about a destination (offline, keyless)."""

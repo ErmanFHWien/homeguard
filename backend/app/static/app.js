@@ -129,6 +129,52 @@ function highlight(code, on) {
   }
 }
 
+// --- click to filter the map down to one country + list its destinations ---
+let filter = null;
+
+function applyFilter() {
+  const on = filter != null;
+  for (const code in reg) {
+    const e = reg[code];
+    const sel = code === filter;
+    e.path.classList.toggle("dim", on && !sel);
+    if (e.link) e.link.classList.toggle("dim", on && !sel);
+    if (e.li) e.li.classList.toggle("sel", sel);
+  }
+}
+
+async function selectCountry(code) {
+  if (!reg[code]) return;                 // country with no connections: ignore
+  filter = filter === code ? null : code; // click again to clear
+  applyFilter();
+  const box = $("#map-detail");
+  if (filter == null) { box.hidden = true; box.innerHTML = ""; return; }
+
+  const e = reg[code];
+  box.hidden = false;
+  box.innerHTML =
+    `<div class="md-head"><strong>${e.name}</strong>` +
+    `<button type="button" id="md-clear">Alle Länder</button></div>` +
+    `<p class="md-load">lädt…</p>`;
+  $("#md-clear").addEventListener("click", () => selectCountry(code));
+
+  const dests = await (await api("/api/geo/" + code)).json();
+  if (filter !== code) return;            // user moved on while loading
+  const load = box.querySelector(".md-load");
+  if (!dests.length) { load.textContent = "Keine Ziele."; return; }
+  load.remove();
+  const ul = document.createElement("ul");
+  ul.className = "md-list";
+  dests.forEach((d) => {
+    const li = document.createElement("li");
+    li.innerHTML =
+      `<span class="md-dest">${d.dest}</span>` +
+      `<span class="md-n">${d.count}× · ${(d.bytes / 1e6).toFixed(1)} MB</span>`;
+    ul.appendChild(li);
+  });
+  box.appendChild(ul);
+}
+
 async function loadMap() {
   const host = $("#map");
   if (!host) return;
@@ -141,6 +187,7 @@ async function loadMap() {
       const code = p.getAttribute("data-c");
       p.addEventListener("mouseenter", () => highlight(code, true));
       p.addEventListener("mouseleave", () => highlight(code, false));
+      p.addEventListener("click", () => selectCountry(code));
     });
     // mark the home country
     const home = host.dataset.home;
@@ -190,6 +237,7 @@ async function loadMap() {
     li.innerHTML = `<span class="c-name">${name}</span><span class="c-n">${r.n}</span>`;
     li.addEventListener("mouseenter", () => highlight(r.country, true));
     li.addEventListener("mouseleave", () => highlight(r.country, false));
+    li.addEventListener("click", () => selectCountry(r.country));
     list.appendChild(li);
 
     let link = null;
@@ -202,6 +250,10 @@ async function loadMap() {
     }
     reg[r.country] = { path, li, link, name, row: r };
   });
+
+  // keep a sticky filter across the 15s refresh (drop it if its country vanished)
+  if (filter && !reg[filter]) { filter = null; $("#map-detail").hidden = true; $("#map-detail").innerHTML = ""; }
+  applyFilter();
 }
 
 function connect() {
