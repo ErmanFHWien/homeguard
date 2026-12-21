@@ -81,3 +81,22 @@ main.login button { width: 100%; padding: 10px; }
 #map path { fill: #dfe5e1; stroke: #c9d1cc; stroke-width: 0.4; transition: fill .2s; }
 #map path.active { stroke: var(--accent); stroke-width: 0.6; }
 .map-tip { color: var(--muted); font-size: 14px; min-height: 18px; margin-top: 8px; }
+
+/* --- world map: home marker, arcs, country list --- */
+.map-wrap { display: flex; gap: 14px; align-items: flex-start; }
+.map-wrap #map { flex: 1 1 auto; min-width: 0; }
+#map path.home { fill: #1f7a6b !important; }
+.home-dot { fill: #e8a33d; stroke: #fff; stroke-width: 1; }
+#links { pointer-events: none; }
+#links .link { fill: none; stroke: #1f7a6b; stroke-opacity: .35; stroke-linecap: round; transition: stroke-opacity .15s; }
+#links .link.hl { stroke: #e8a33d; stroke-opacity: 1; stroke-width: 2 !important; }
+#map path.hl { stroke: #e8a33d; stroke-width: 1; }
+.map-list { flex: 0 0 190px; list-style: none; margin: 0; padding: 0;
+  max-height: 320px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; }
+.map-list li { display: flex; justify-content: space-between; gap: 8px;
+  padding: 6px 10px; font-size: 14px; cursor: default; border-bottom: 1px solid #eef1ee; }
+.map-list li:last-child { border-bottom: none; }
+.map-list li.hl { background: #fdf3e3; }
+.map-list .c-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-list .c-n { color: var(--accent); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .map-wrap { flex-direction: column; } .map-list { flex-basis: auto; width: 100%; } }

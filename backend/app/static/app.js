@@ -83,32 +83,124 @@ function esc(s) {
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
 
-// --- world map: colours each country by how many connections went there ---
+// --- world map: colours each country by how many connections went there,
+//     draws connection arcs from the home country, and links map <-> list ---
+const SVGNS = "http://www.w3.org/2000/svg";
 let mapCounts = {};
+let reg = {};          // ISO code -> { path, li, link }
+
+// Centroid of a country's *largest* land part (so Alaska/islands don't pull
+// the point into the ocean). Cached on the path element.
+function centroid(path) {
+  if (path._c) return path._c;
+  const parts = (path.getAttribute("d") || "").split("Z").filter((s) => s.trim());
+  const tmp = document.createElementNS(SVGNS, "path");
+  path.parentNode.appendChild(tmp);
+  let best = null, bestArea = -1;
+  for (const seg of parts) {
+    tmp.setAttribute("d", seg + "Z");
+    const b = tmp.getBBox();
+    const area = b.width * b.height;
+    if (area > bestArea) { bestArea = area; best = { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }
+  }
+  tmp.remove();
+  path._c = best;
+  return best;
+}
+
+function arc(a, b) {
+  // gentle curve lifted above the straight line between the two points
+  const mx = (a.x + b.x) / 2;
+  const my = (a.y + b.y) / 2 - Math.hypot(b.x - a.x, b.y - a.y) * 0.18;
+  return `M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}`;
+}
+
+function highlight(code, on) {
+  const e = reg[code];
+  if (!e) return;
+  e.path.classList.toggle("hl", on);
+  if (e.li) e.li.classList.toggle("hl", on);
+  if (e.link) e.link.classList.toggle("hl", on);
+  if (on) {
+    const r = e.row;
+    $("#map-tip").textContent =
+      `${e.name}: ${r.n} Verbindung${r.n === 1 ? "" : "en"}` +
+      (r.bytes ? ` · ${(r.bytes / 1e6).toFixed(1)} MB` : "");
+  }
+}
 
 async function loadMap() {
   const host = $("#map");
   if (!host) return;
+  const svgEl = () => host.querySelector("svg");
+
   if (!host.dataset.loaded) {
-    const svg = await (await fetch("/static/world.svg")).text();
-    host.innerHTML = svg;
+    host.innerHTML = await (await fetch("/static/world.svg")).text();
     host.dataset.loaded = "1";
     host.querySelectorAll("path").forEach((p) => {
-      p.addEventListener("mouseenter", () => {
-        const name = p.getAttribute("data-name");
-        const n = mapCounts[p.getAttribute("data-c")] || 0;
-        $("#map-tip").textContent = n ? `${name}: ${n} Verbindungen` : name;
-      });
+      const code = p.getAttribute("data-c");
+      p.addEventListener("mouseenter", () => highlight(code, true));
+      p.addEventListener("mouseleave", () => highlight(code, false));
     });
+    // mark the home country
+    const home = host.dataset.home;
+    const hp = host.querySelector(`path[data-c="${home}"]`);
+    if (hp) {
+      hp.classList.add("home");
+      const c = centroid(hp);
+      const dot = document.createElementNS(SVGNS, "circle");
+      dot.setAttribute("cx", c.x); dot.setAttribute("cy", c.y); dot.setAttribute("r", 3.2);
+      dot.setAttribute("class", "home-dot");
+      svgEl().appendChild(dot);
+    }
   }
+
   const rows = await (await api("/api/geo")).json();
+  const home = host.dataset.home;
+  const homePath = host.querySelector(`path[data-c="${home}"]`);
+  const homeC = homePath ? centroid(homePath) : null;
+
+  // (re)build the links layer and the registry
+  let links = svgEl().querySelector("#links");
+  if (links) links.remove();
+  links = document.createElementNS(SVGNS, "g");
+  links.id = "links";
+  svgEl().appendChild(links);
+  reg = {};
+
   mapCounts = {};
   let max = 1;
   rows.forEach((r) => { mapCounts[r.country] = r.n; if (r.n > max) max = r.n; });
+
+  // colour every country
   host.querySelectorAll("path").forEach((p) => {
     const n = mapCounts[p.getAttribute("data-c")] || 0;
     p.style.fill = n ? `rgba(31,122,107,${(0.2 + 0.75 * (n / max)).toFixed(2)})` : "";
     p.classList.toggle("active", n > 0);
+  });
+
+  // build the list + arcs, in the backend's order (most connections first)
+  const list = $("#map-list");
+  list.innerHTML = "";
+  rows.forEach((r) => {
+    const path = host.querySelector(`path[data-c="${r.country}"]`);
+    const name = path ? path.getAttribute("data-name") : r.country;
+
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="c-name">${name}</span><span class="c-n">${r.n}</span>`;
+    li.addEventListener("mouseenter", () => highlight(r.country, true));
+    li.addEventListener("mouseleave", () => highlight(r.country, false));
+    list.appendChild(li);
+
+    let link = null;
+    if (homeC && path && r.country !== home) {
+      link = document.createElementNS(SVGNS, "path");
+      link.setAttribute("d", arc(homeC, centroid(path)));
+      link.setAttribute("class", "link");
+      link.style.strokeWidth = (0.4 + 1.1 * (r.n / max)).toFixed(2);
+      links.appendChild(link);
+    }
+    reg[r.country] = { path, li, link, name, row: r };
   });
 }
 
