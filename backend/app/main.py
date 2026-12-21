@@ -6,19 +6,42 @@ back to the hub when it polls GET /api/sources/{id}/commands."""
 import asyncio
 import os
 import time
+from typing import Literal
 
-from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import (Depends, FastAPI, Header, HTTPException, Request, WebSocket,
+                     WebSocketDisconnect)
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from . import analysis, db, notify
+from . import analysis, auth, db, notify
 
 HERE = os.path.dirname(__file__)
 app = FastAPI(title="HomeGuard")
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
+
+
+# --- security headers (sent on every response) -------------------------------
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": (
+        "default-src 'self'; connect-src 'self'; img-src 'self' data:; "
+        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    ),
+}
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    for key, value in SECURITY_HEADERS.items():
+        resp.headers.setdefault(key, value)
+    return resp
 
 
 # --- models ------------------------------------------------------------------
@@ -39,7 +62,7 @@ class EventBatch(BaseModel):
 class RuleIn(BaseModel):
     device_id: int | None = None
     dest: str
-    action: str = "block"
+    action: Literal["block", "allow"] = "block"
 
 
 # --- live alert push ---------------------------------------------------------
@@ -64,7 +87,9 @@ ws_hub = Hub()
 @app.on_event("startup")
 def startup():
     db.connect()
-    db.ensure_demo_source()
+    if db.ensure_demo_source() == "demo-hub-key":
+        print("[warn] HOMEGUARD_API_KEY not set -- using the insecure default "
+              "'demo-hub-key'. Set a strong key before any real deployment.", flush=True)
     analysis.load_blocklist()
 
 
@@ -76,6 +101,55 @@ def check_key(api_key: str | None):
         raise HTTPException(403, "Unknown API key")
     db.execute("UPDATE sources SET last_seen = ? WHERE api_key = ?", (time.time(), api_key))
     return rows[0]["id"]
+
+
+# --- dashboard authentication ------------------------------------------------
+
+def require_login(request: Request):
+    """Dependency: reject browser-facing API calls without a valid session."""
+    if not auth.valid_token(request.cookies.get(auth.COOKIE)):
+        raise HTTPException(status_code=401, detail="Login required")
+
+
+class LoginIn(BaseModel):
+    password: str
+
+
+_login_hits: dict[str, list[float]] = {}
+
+
+def _login_allowed(ip: str) -> bool:
+    """Simple in-memory throttle: at most 10 attempts per IP per minute."""
+    now = time.time()
+    hits = [t for t in _login_hits.get(ip, []) if now - t < 60]
+    hits.append(now)
+    _login_hits[ip] = hits
+    return len(hits) <= 10
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request):
+    return templates.TemplateResponse(request, "login.html")
+
+
+@app.post("/login")
+def login(request: Request, body: LoginIn):
+    ip = request.client.host if request.client else "unknown"
+    if not _login_allowed(ip):
+        raise HTTPException(status_code=429, detail="Zu viele Versuche")
+    if not auth.check_password(body.password):
+        raise HTTPException(status_code=401, detail="Falsches Passwort")
+    resp = JSONResponse({"ok": True})
+    resp.set_cookie(auth.COOKIE, auth.make_token(), httponly=True,
+                    samesite="lax", max_age=auth.SESSION_TTL)
+    return resp
+
+
+@app.get("/logout")
+def logout():
+    resp = RedirectResponse("/login", status_code=303)
+    resp.delete_cookie(auth.COOKIE)
+    return resp
 
 
 # --- ingest ------------------------------------------------------------------
@@ -112,7 +186,7 @@ def _alert_view(a: dict) -> dict:
 
 
 @app.get("/api/devices")
-def get_devices():
+def get_devices(_: None = Depends(require_login)):
     rows = db.query("SELECT * FROM devices ORDER BY last_seen DESC")
     out = []
     for r in rows:
@@ -128,7 +202,7 @@ def get_devices():
 
 
 @app.get("/api/devices/{device_id}/connections")
-def get_connections(device_id: int):
+def get_connections(device_id: int, _: None = Depends(require_login)):
     return [dict(r) for r in db.query(
         "SELECT dest, port, bytes, count, last_seen FROM connections "
         "WHERE device_id = ? ORDER BY last_seen DESC", (device_id,)
@@ -136,7 +210,7 @@ def get_connections(device_id: int):
 
 
 @app.get("/api/alerts")
-def get_alerts(status: str = "open"):
+def get_alerts(status: str = "open", _: None = Depends(require_login)):
     rows = db.query(
         "SELECT * FROM alerts WHERE status = ? ORDER BY created_at DESC", (status,)
     )
@@ -144,17 +218,17 @@ def get_alerts(status: str = "open"):
 
 
 class AlertPatch(BaseModel):
-    status: str
+    status: Literal["open", "acknowledged", "blocked", "allowed"]
 
 
 @app.patch("/api/alerts/{alert_id}")
-def patch_alert(alert_id: int, patch: AlertPatch):
+def patch_alert(alert_id: int, patch: AlertPatch, _: None = Depends(require_login)):
     db.execute("UPDATE alerts SET status = ? WHERE id = ?", (patch.status, alert_id))
     return {"ok": True}
 
 
 @app.post("/api/rules")
-def post_rule(rule: RuleIn):
+def post_rule(rule: RuleIn, _: None = Depends(require_login)):
     db.execute(
         "INSERT INTO rules (device_id, dest, action, created_at) VALUES (?,?,?,?)",
         (rule.device_id, rule.dest, rule.action, time.time()),
@@ -186,11 +260,16 @@ def get_commands(source_id: str, x_api_key: str | None = Header(default=None)):
 
 @app.get("/", response_class=HTMLResponse)
 def dashboard(request: Request):
+    if not auth.valid_token(request.cookies.get(auth.COOKIE)):
+        return RedirectResponse("/login", status_code=303)
     return templates.TemplateResponse(request, "dashboard.html")
 
 
 @app.websocket("/ws/alerts")
 async def ws_alerts(ws: WebSocket):
+    if not auth.valid_token(ws.cookies.get(auth.COOKIE)):
+        await ws.close(code=1008)
+        return
     await ws.accept()
     ws_hub.clients.add(ws)
     try:

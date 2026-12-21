@@ -50,3 +50,15 @@ tr:last-child td { border-bottom: none; }
 .pill { font-size: 12px; padding: 2px 10px; border-radius: 999px; background: #eef1ee; color: var(--muted); }
 .pill.aktiv { background: #e1f0ed; color: var(--accent); }
 .pill.blockiert { background: #fbebeb; color: var(--high); }
+
+/* --- auth / login --- */
+.spacer { flex: 1; }
+.logout { color: #bfd8d5; text-decoration: none; font-size: 14px; margin-left: 16px; }
+.logout:hover { text-decoration: underline; }
+main.login { max-width: 360px; }
+main.login input[type="password"] {
+  width: 100%; font: inherit; padding: 10px 12px; margin-bottom: 12px;
+  border: 1px solid var(--border); border-radius: 8px; box-sizing: border-box;
+}
+main.login button { width: 100%; padding: 10px; }
+.error { color: var(--high); font-size: 14px; min-height: 18px; margin-top: 10px; }
