@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from . import analysis, db
+from . import analysis, db, notify
 
 HERE = os.path.dirname(__file__)
 app = FastAPI(title="HomeGuard")
@@ -89,7 +89,17 @@ async def post_events(batch: EventBatch, x_api_key: str | None = Header(default=
         if alert:
             new_alerts.append(alert)
     for alert in new_alerts:
-        await ws_hub.broadcast({"type": "alert", "alert": _alert_view(alert)})
+        view = _alert_view(alert)
+        await ws_hub.broadcast({"type": "alert", "alert": view})
+        # Push medium/high alerts to the phone (SRS FR-26); fire-and-forget so a
+        # slow push never delays the hub's request.
+        if alert["severity"] in ("mittel", "hoch"):
+            asyncio.create_task(asyncio.to_thread(
+                notify.send_push,
+                f"HomeGuard Alarm ({alert['severity']})",
+                f"{view['device_name']} -> {alert['dest']}: {alert['reason']}",
+                alert["severity"],
+            ))
     return {"accepted": len(batch.events), "alerts": len(new_alerts)}
 
 
