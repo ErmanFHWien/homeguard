@@ -15,6 +15,14 @@
   </header>
 
   <main>
+    <section class="overview">
+      <div class="stat"><span class="stat-n" id="s-devices">–</span><span class="stat-l">Geräte</span></div>
+      <div class="stat"><span class="stat-n" id="s-alerts">–</span><span class="stat-l">Offene Alarme</span></div>
+      <div class="stat"><span class="stat-n" id="s-dest">–</span><span class="stat-l">Ziele</span></div>
+      <div class="stat"><span class="stat-n" id="s-countries">–</span><span class="stat-l">Länder</span></div>
+      <div class="stat"><span class="stat-n" id="s-data">–</span><span class="stat-l">Daten gesamt</span></div>
+    </section>
+
     <section>
       <h2>Weltkarte – wohin die Geräte senden</h2>
       <div class="map-wrap">
@@ -32,12 +40,7 @@
 
     <section>
       <h2>Geräte</h2>
-      <table id="devices">
-        <thead>
-          <tr><th>Gerät</th><th>Status</th><th>Ziele</th><th>Zuletzt gesehen</th></tr>
-        </thead>
-        <tbody></tbody>
-      </table>
+      <div id="devices" class="device-grid"></div>
     </section>
   </main>
 

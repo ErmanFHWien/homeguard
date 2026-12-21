@@ -8,27 +8,89 @@ async function api(url, opts) {
   return res;
 }
 
+// --- overview stat tiles ------------------------------------------------
+const stats = {};
+
+function fmtBytes(b) {
+  if (!b) return "0 B";
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0, n = b;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return `${n.toFixed(i && n < 10 ? 1 : 0)} ${u[i]}`;
+}
+
+function renderStats() {
+  const set = (id, v) => { const e = $(id); if (e && v != null) e.textContent = v; };
+  set("#s-devices", stats.devices);
+  set("#s-dest", stats.dest);
+  set("#s-countries", stats.countries);
+  if (stats.bytes != null) set("#s-data", fmtBytes(stats.bytes));
+  if (stats.alerts != null) {
+    set("#s-alerts", stats.alerts);
+    const tile = $("#s-alerts") && $("#s-alerts").closest(".stat");
+    if (tile) tile.classList.toggle("warn", stats.alerts > 0);
+  }
+}
+
+function refreshAlertStat() {
+  const box = $("#alerts");
+  stats.alerts = box ? box.querySelectorAll(".alert").length : 0;
+  renderStats();
+}
+
 async function loadDevices() {
   const rows = await (await api("/api/devices")).json();
-  const tbody = $("#devices tbody");
-  tbody.innerHTML = "";
+  stats.devices = rows.length;
+  stats.dest = rows.reduce((s, d) => s + (d.connections || 0), 0);
+  renderStats();
+
+  const grid = $("#devices");
+  grid.innerHTML = rows.length ? "" : '<p class="empty">Noch keine Geräte.</p>';
   for (const d of rows) {
-    const tr = document.createElement("tr");
     const seen = new Date(d.last_seen * 1000).toLocaleTimeString("de-AT");
-    tr.innerHTML = `<td>${esc(d.name)}</td>
-      <td><span class="pill ${d.status}">${d.status}</span></td>
-      <td>${d.connections}</td>
-      <td>${seen}</td>`;
-    tbody.appendChild(tr);
+    const card = document.createElement("div");
+    card.className = "device-card";
+    card.innerHTML = `
+      <div class="dc-head">
+        <div class="dc-id"><div class="dc-name">${esc(d.name)}</div>
+          <div class="dc-mac">${esc(d.mac || "")}</div></div>
+        <span class="pill ${d.status}">${d.status}</span>
+      </div>
+      <div class="dc-metrics">
+        <div><span class="dc-v">${d.connections}</span><span class="dc-k">Ziele</span></div>
+        <div><span class="dc-v">${seen}</span><span class="dc-k">Zuletzt gesehen</span></div>
+      </div>
+      <button class="dc-toggle" type="button">Ziele anzeigen</button>
+      <div class="dc-conns" hidden></div>`;
+    const btn = card.querySelector(".dc-toggle");
+    const box = card.querySelector(".dc-conns");
+    btn.onclick = () => toggleConns(d.id, box, btn);
+    grid.appendChild(card);
   }
+}
+
+async function toggleConns(id, box, btn) {
+  if (!box.hidden) { box.hidden = true; btn.textContent = "Ziele anzeigen"; return; }
+  btn.textContent = "lädt…";
+  const cs = await (await api(`/api/devices/${id}/connections`)).json();
+  box.innerHTML = cs.length ? "" : '<p class="empty">Keine Ziele.</p>';
+  cs.slice(0, 50).forEach((c) => {
+    const row = document.createElement("div");
+    row.className = "dc-conn";
+    row.innerHTML = `<span class="dc-dest">${esc(c.dest)}</span>` +
+      `<span class="dc-b">${c.count}× · ${fmtBytes(c.bytes)}</span>`;
+    box.appendChild(row);
+  });
+  box.hidden = false;
+  btn.textContent = "Ziele ausblenden";
 }
 
 async function loadAlerts() {
   const rows = await (await api("/api/alerts")).json();
   const box = $("#alerts");
-  if (!rows.length) { box.innerHTML = '<p class="empty">Keine offenen Alarme.</p>'; return; }
-  box.innerHTML = "";
+  box.innerHTML = rows.length ? "" : '<p class="empty">Keine offenen Alarme.</p>';
   rows.forEach(renderAlert);
+  refreshAlertStat();
 }
 
 function renderAlert(a) {
@@ -50,6 +112,7 @@ function renderAlert(a) {
   el.querySelector(".explain").onclick = (e) =>
     explainDest(a.dest, el.querySelector(".explain-out"), e.target);
   box.prepend(el);
+  refreshAlertStat();
 }
 
 async function rule(device_id, dest, action, el) {
@@ -62,6 +125,7 @@ async function rule(device_id, dest, action, el) {
   loadDevices();
   if (!$("#alerts").children.length)
     $("#alerts").innerHTML = '<p class="empty">Keine offenen Alarme.</p>';
+  refreshAlertStat();
 }
 
 // Fetch and show a plain-language note about a destination.
@@ -218,6 +282,10 @@ async function loadMap() {
   mapCounts = {};
   let max = 1;
   rows.forEach((r) => { mapCounts[r.country] = r.n; if (r.n > max) max = r.n; });
+
+  stats.countries = rows.length;
+  stats.bytes = rows.reduce((s, r) => s + (r.bytes || 0), 0);
+  renderStats();
 
   // colour every country
   host.querySelectorAll("path").forEach((p) => {
