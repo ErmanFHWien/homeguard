@@ -1,8 +1,15 @@
 // HomeGuard dashboard: loads devices + alerts, then listens for live alerts.
 const $ = (sel) => document.querySelector(sel);
 
+// fetch wrapper: on an expired/absent session, go to the login page.
+async function api(url, opts) {
+  const res = await fetch(url, opts);
+  if (res.status === 401) { location.href = "/login"; throw new Error("unauthorized"); }
+  return res;
+}
+
 async function loadDevices() {
-  const rows = await (await fetch("/api/devices")).json();
+  const rows = await (await api("/api/devices")).json();
   const tbody = $("#devices tbody");
   tbody.innerHTML = "";
   for (const d of rows) {
@@ -17,7 +24,7 @@ async function loadDevices() {
 }
 
 async function loadAlerts() {
-  const rows = await (await fetch("/api/alerts")).json();
+  const rows = await (await api("/api/alerts")).json();
   const box = $("#alerts");
   if (!rows.length) { box.innerHTML = '<p class="empty">Keine offenen Alarme.</p>'; return; }
   box.innerHTML = "";
@@ -43,7 +50,7 @@ function renderAlert(a) {
 }
 
 async function rule(device_id, dest, action, el) {
-  await fetch("/api/rules", {
+  await api("/api/rules", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ device_id, dest, action }),
